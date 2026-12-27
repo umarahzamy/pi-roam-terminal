@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { isCtrlBracket, terminalFontFamily } from "../terminal-support.ts";
 
 test("font family keeps the default stack as fallback", () => {
@@ -27,6 +29,19 @@ test("font family takes a comma-separated list, trimming and quoting each family
 		'"JetBrainsMono Nerd Font", "Niphra Mono", var(--semantic-typography-code-secondary-font-family)',
 	);
 	assert.equal(terminalFontFamily(" , "), "");
+});
+
+test("bundled JetBrainsMono Nerd Font stylesheet names the shipped files and license", () => {
+	const root = new URL("../fonts/", import.meta.url);
+	const css = readFileSync(new URL("jetbrains-mono-nerd.css", root), "utf8");
+	assert.match(css, /font-family: "JetBrainsMono Nerd Font";/);
+	assert.match(css, /font-family: "JetBrainsMono Nerd Font Mono";/);
+	const files = [...css.matchAll(/url\("\.\/files\/([^"]+\.woff2)"\)/g)].map((match) => match[1]);
+	assert.equal(files.length, 8);
+	for (const file of files) {
+		assert.ok(statSync(fileURLToPath(new URL(`files/${file}`, root))).size > 100_000, file);
+	}
+	assert.match(readFileSync(new URL("licenses/OFL.txt", root), "utf8"), /SIL Open Font License/);
 });
 
 test("Ctrl+[ is the bracket key with Ctrl alone", () => {

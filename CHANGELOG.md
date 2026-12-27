@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.6.0]
+
+### Changed
+
+- **JetBrainsMono Nerd Font** and **JetBrainsMono Nerd Font Mono** are now bundled with the plugin as WOFF2 files
+  (Regular, Bold, Italic, BoldItalic) and served from the plugin's own public font route, the same way Pi serves
+  Niphra Mono. They no longer depend on fonts installed on the viewing device.
+- The font stylesheet loads with the terminal and re-measures the cell width when the self-hosted font arrives.
+
 ## [0.5.1]
 
 ### Changed

@@ -1,0 +1,67 @@
+/* JetBrainsMono Nerd Font and JetBrainsMono Nerd Font Mono (Nerd Fonts v3.5.1, SIL OFL 1.1).
+   Self-hosted like Pi's Elanor fonts: the browser loads the woff2 files from this plugin's public font route,
+   never from the viewer's installed fonts. */
+
+@font-face {
+	font-family: "JetBrainsMono Nerd Font";
+	src: url("./files/JetBrainsMonoNerdFont-Regular.woff2") format("woff2");
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "JetBrainsMono Nerd Font";
+	src: url("./files/JetBrainsMonoNerdFont-Bold.woff2") format("woff2");
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "JetBrainsMono Nerd Font";
+	src: url("./files/JetBrainsMonoNerdFont-Italic.woff2") format("woff2");
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "JetBrainsMono Nerd Font";
+	src: url("./files/JetBrainsMonoNerdFont-BoldItalic.woff2") format("woff2");
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "JetBrainsMono Nerd Font Mono";
+	src: url("./files/JetBrainsMonoNerdFontMono-Regular.woff2") format("woff2");
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "JetBrainsMono Nerd Font Mono";
+	src: url("./files/JetBrainsMonoNerdFontMono-Bold.woff2") format("woff2");
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "JetBrainsMono Nerd Font Mono";
+	src: url("./files/JetBrainsMonoNerdFontMono-Italic.woff2") format("woff2");
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "JetBrainsMono Nerd Font Mono";
+	src: url("./files/JetBrainsMonoNerdFontMono-BoldItalic.woff2") format("woff2");
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+}

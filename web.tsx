@@ -21,7 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts, type SideCommandsProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_CELL_WIDTH, DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, TerminalKind } from "./contract.ts";
+import { DEFAULT_CELL_WIDTH, DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FONTS_PATH, TerminalKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	DEFAULT_FONT_FAMILY,
@@ -39,6 +39,10 @@ const TweaksPart = terminalWeb.sidePart<undefined>("tweaks");
 const NUDGE_ATTR = "data-umarahzamy-terminal-remargin";
 /** The CSS attribute of the hidden span measuring a font's natural cell width. */
 const PROBE_ATTR = "data-umarahzamy-terminal-probe";
+/** The plugin's self-hosted JetBrainsMono Nerd Font stylesheet, served with the font files like Pi's page fonts. */
+const FONT_SHEET = `${FONTS_PATH}/jetbrains-mono-nerd.css`;
+/** Fired on the window once the font stylesheet has loaded, to measure again with the real font. */
+const FONT_SHEET_EVENT = "umarahzamy-terminal-fonts";
 
 /** The adopted stylesheet holding the selected terminal appearance rules. */
 let appearanceSheet: CSSStyleSheet | undefined;
@@ -54,6 +58,17 @@ type TerminalLook = {
 	readonly lineHeight: number;
 	readonly cellWidth: number;
 };
+
+/** Links the plugin's font stylesheet once: its woff2 files then load from the plugin's public route, not device fonts. */
+function ensureFontStylesheet(): void {
+	if (document.head.querySelector("link[data-umarahzamy-terminal-fonts]") !== null) return;
+	const link = document.createElement("link");
+	link.rel = "stylesheet";
+	link.href = FONT_SHEET;
+	link.dataset.umarahzamyTerminalFonts = "";
+	link.addEventListener("load", () => window.dispatchEvent(new Event(FONT_SHEET_EVENT)), { once: true });
+	document.head.append(link);
+}
 
 /** Adds `sheet` to the document's adopted stylesheets once. */
 function adopt(sheet: CSSStyleSheet): void {
@@ -208,6 +223,7 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 	const lineHeight = values?.lineHeight;
 	const cellWidth = values?.cellWidth;
 	const appliedLook = useRef<string | undefined>(undefined);
+	const currentLook = useRef<TerminalLook | undefined>(undefined);
 	// Apply on load and whenever a value changes. The stylesheet is enough for newly mounted terminals; shown ones
 	// need their cell size measured again only when the look actually changed (or a saved look arrives at mount).
 	useEffect(() => {
@@ -215,6 +231,7 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 			return;
 		}
 		const look: TerminalLook = { font, fontSize, lineHeight, cellWidth };
+		currentLook.current = look;
 		const key = `${font}\u0000${fontSize}\u0000${lineHeight}\u0000${cellWidth}`;
 		const previous = appliedLook.current;
 		appliedLook.current = key;
@@ -222,6 +239,20 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 		const remeasure = previous === undefined ? customized : previous !== key;
 		applyTerminalLook(look, remeasure);
 	}, [font, fontSize, lineHeight, cellWidth]);
+	// The self-hosted font arrives after the first measurement: adopt Pi's fonts and measure the cell again then.
+	useEffect(() => {
+		const refresh = () => {
+			const look = currentLook.current;
+			if (look !== undefined) applyTerminalLook(look, true);
+		};
+		ensureFontStylesheet();
+		window.addEventListener(FONT_SHEET_EVENT, refresh);
+		document.fonts.addEventListener("loadingdone", refresh);
+		return () => {
+			window.removeEventListener(FONT_SHEET_EVENT, refresh);
+			document.fonts.removeEventListener("loadingdone", refresh);
+		};
+	}, []);
 	useEffect(() => {
 		appearanceViews += 1;
 		return () => {
@@ -472,6 +503,9 @@ function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof Terminal
 	const cellWidth = useWatch(held.can.read?.cellWidth);
 	const edit = readOnly ? undefined : held.can.edit;
 	const fontAction = useAction(held);
+	useEffect(() => {
+		ensureFontStylesheet();
+	}, []);
 	if (font === undefined || fontSize === undefined || lineHeight === undefined || cellWidth === undefined) return null;
 	const fontOptions: { readonly value: string; readonly label: string }[] = [
 		{ value: "", label: t("fontDefault") },

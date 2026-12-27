@@ -2,13 +2,15 @@
 // over its values per thing (`TerminalValues`), seeded once in Pi. Changes merge field by field in the value's
 // transaction.
 
-import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import { readFileSync } from "node:fs";
+import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { Http, type HttpResponse, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	DEFAULT_CELL_WIDTH,
 	DEFAULT_FONT_SIZE,
 	DEFAULT_LINE_HEIGHT,
 	FIRST_TERMINAL,
+	FONTS_PATH,
 	TerminalKind,
 	TerminalValues,
 } from "./contract.ts";
@@ -39,7 +41,68 @@ const TerminalSettingsValue = terminalPlugin.thingValue(TerminalKind, "values", 
 	},
 });
 
+/** How long browsers may cache the plugin's font stylesheet, files and license (as Pi caches its page fonts). */
+const FONT_CACHE = "public, max-age=86400";
+
+/** The plugin's bundled JetBrainsMono Nerd Font assets, served under `FONTS_PATH`. */
+const FONT_ASSETS: Readonly<Record<string, { readonly mime: string; readonly file: string }>> = {
+	"jetbrains-mono-nerd.css": { mime: "text/css; charset=utf-8", file: "jetbrains-mono-nerd.css" },
+	"licenses/OFL.txt": { mime: "text/plain; charset=utf-8", file: "licenses/OFL.txt" },
+	"files/JetBrainsMonoNerdFont-Regular.woff2": {
+		mime: "font/woff2",
+		file: "files/JetBrainsMonoNerdFont-Regular.woff2",
+	},
+	"files/JetBrainsMonoNerdFont-Bold.woff2": {
+		mime: "font/woff2",
+		file: "files/JetBrainsMonoNerdFont-Bold.woff2",
+	},
+	"files/JetBrainsMonoNerdFont-Italic.woff2": {
+		mime: "font/woff2",
+		file: "files/JetBrainsMonoNerdFont-Italic.woff2",
+	},
+	"files/JetBrainsMonoNerdFont-BoldItalic.woff2": {
+		mime: "font/woff2",
+		file: "files/JetBrainsMonoNerdFont-BoldItalic.woff2",
+	},
+	"files/JetBrainsMonoNerdFontMono-Regular.woff2": {
+		mime: "font/woff2",
+		file: "files/JetBrainsMonoNerdFontMono-Regular.woff2",
+	},
+	"files/JetBrainsMonoNerdFontMono-Bold.woff2": {
+		mime: "font/woff2",
+		file: "files/JetBrainsMonoNerdFontMono-Bold.woff2",
+	},
+	"files/JetBrainsMonoNerdFontMono-Italic.woff2": {
+		mime: "font/woff2",
+		file: "files/JetBrainsMonoNerdFontMono-Italic.woff2",
+	},
+	"files/JetBrainsMonoNerdFontMono-BoldItalic.woff2": {
+		mime: "font/woff2",
+		file: "files/JetBrainsMonoNerdFontMono-BoldItalic.woff2",
+	},
+};
+
+/** The font assets read once when the server loads this plugin, with their public routes. */
+const fontRoutes: Record<string, { readonly public: true; readonly handler: () => Promise<HttpResponse> }> = {};
+for (const [path, { mime, file }] of Object.entries(FONT_ASSETS)) {
+	const bytes = readFileSync(new URL(`./fonts/${file}`, import.meta.url));
+	fontRoutes[`GET ${FONTS_PATH}/${path}`] = {
+		public: true,
+		handler: async () => ({
+			kind: "bytes",
+			mime,
+			size: bytes.length,
+			inline: true,
+			read: async (offset, length) => bytes.subarray(offset, offset + length),
+			headers: { "Cache-Control": FONT_CACHE },
+		}),
+	};
+}
+
 export default defineFacet((host) => {
+	contribute(host, terminalPlugin.id("fonts"), (self) => {
+		self.contribute(Http, { routes: fontRoutes });
+	});
 	thingServer(host, TerminalKind, {
 		values: [TerminalSettingsValue],
 		implement: ({ thing, self }) => {

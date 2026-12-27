@@ -117,6 +117,9 @@ export const TerminalKind = TerminalKindV1.evolve(
 	{ input: TerminalInput },
 );
 
+/** The plugin's public font assets route (`/x/umarahzamy.terminal/fonts`). */
+export const FONTS_PATH = terminalPlugin.route("fonts");
+
 /** A terminal settings thing's id. */
 export type TerminalId = IdOf<typeof TerminalKind>;
 

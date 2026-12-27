@@ -4,9 +4,11 @@ Small improvements for Pi Roam's built-in terminal (`pi.terminals`) without repl
 
 - **Terminal appearance** — under **Settings → Things → Terminal** (its own Settings face, like Compaction policy),
   not in Your preferences:
-  - **Font family** — a dropdown offering **Niphra Mono**, **JetBrainsMono Nerd Font** and
-    **JetBrainsMono Nerd Font Mono** (an existing custom value stays selectable). The chosen family is always followed
-    by Pi's default code-font stack, so missing fonts or glyphs fall back to the built-in font.
+  - **Font family** — a dropdown offering Pi-shipped **Niphra Mono** and the plugin-bundled
+    **JetBrainsMono Nerd Font** and **JetBrainsMono Nerd Font Mono** (an existing custom value stays selectable). The
+    JetBrains fonts are shipped as WOFF2 files (Regular, Bold, Italic, BoldItalic) and served by the plugin itself,
+    like Pi serves Niphra Mono, so they work on every device regardless of installed system fonts. The chosen family
+    is always followed by Pi's default code-font stack, so missing glyphs fall back to the built-in font.
   - **Font size** — pixels; defaults to 14.
   - **Line height** — a multiple of the font size; defaults to 1.2. Arrow Up/Down step by 0.1; up to two decimal
     places.
@@ -25,7 +27,9 @@ Small improvements for Pi Roam's built-in terminal (`pi.terminals`) without repl
 It does not modify `pi.terminals` or `pi.layout`; it works through their DOM attributes (`[data-terminal-screen]`,
 `[data-terminal-input]`, `[data-pane-tab]`, `[data-pane-body]`, `[data-terminals-item]`, `[data-terminal]`) and Pi's
 thing/Settings contracts. It depends on those attributes staying as they are in Pi Roam 1.12. The font rule uses an
-adopted stylesheet rather than a style element or inline style so Pi's Content-Security-Policy permits it.
+adopted stylesheet rather than a style element or inline style so Pi's Content-Security-Policy permits it. The
+bundled JetBrainsMono Nerd Font files are from Nerd Fonts v3.5.1 and licensed under the SIL Open Font License
+(`fonts/licenses/OFL.txt`).
 
 ## Install
 
