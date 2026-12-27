@@ -8,7 +8,6 @@ import {
 	InputRow,
 	plugin,
 	RowList,
-	RowNote,
 	TerminalIcon,
 	type ThingSettingsProps,
 	thingPage,
@@ -21,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts, type SideCommandsProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { DEFAULT_FONT_SIZE, TerminalKind } from "./contract.ts";
+import { DEFAULT_CELL_WIDTH, DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, TerminalKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	DEFAULT_FONT_FAMILY,
@@ -334,48 +333,51 @@ const parseFontSize = (text: string): ParsedField => {
 	return { ok: true, value };
 };
 
-const parseSpacing = (text: string, name: string, allowZero: boolean): ParsedField => {
+const parseSpacing = (text: string, name: string, fallback: number): ParsedField => {
 	const trimmed = text.trim();
-	if (trimmed === "") return { ok: true, value: 0 };
+	if (trimmed === "") return { ok: true, value: fallback };
+	if (!/^(\d+(\.\d*)?|\.\d+)$/.test(trimmed)) return { ok: false, error: `Enter a number for ${name}.` };
+	const fraction = trimmed.includes(".") ? trimmed.slice(trimmed.indexOf(".") + 1) : "";
+	if (fraction.length > 2) return { ok: false, error: "Use at most two decimal places." };
 	const value = Number(trimmed);
 	if (!Number.isFinite(value)) return { ok: false, error: `Enter a number for ${name}.` };
-	if (value < (allowZero ? 0 : 0.1) || value > 10)
-		return { ok: false, error: `${name} must be between ${allowZero ? 0 : 0.1} and 10.` };
-	return { ok: true, value };
+	if (value < 0.1 || value > 10) return { ok: false, error: `${name} must be between 0.1 and 10.` };
+	return { ok: true, value: Math.round(value * 100) / 100 };
 };
 
-const parseLineHeight = (text: string): ParsedField => parseSpacing(text, "Line height", true);
-const parseCellWidth = (text: string): ParsedField => parseSpacing(text, "Cell width", true);
+const parseLineHeight = (text: string): ParsedField => parseSpacing(text, "Line height", DEFAULT_LINE_HEIGHT);
+const parseCellWidth = (text: string): ParsedField => parseSpacing(text, "Cell width", DEFAULT_CELL_WIDTH);
 
 const textAsIs = (value: string | number): string => String(value);
-const optionalNumberText = (value: string | number): string => {
-	const number = typeof value === "number" ? value : Number(value);
-	return number > 0 ? String(number) : "";
-};
+const decimalText = (value: string | number): string => String(Math.round(Number(value) * 100) / 100);
 
 /** One editable field of the Terminal Settings face: saves on Enter, blur or a typing pause. */
 function TerminalFieldRow({
 	field,
 	held,
 	label,
-	description,
 	current,
 	textOf,
 	parse,
 	placeholder,
 	inputMode,
+	step,
+	min,
+	max,
 	showSuggestions = false,
 	data,
 }: {
 	readonly field: TerminalField;
 	readonly held: HeldTerminal;
 	readonly label: string;
-	readonly description: string;
 	readonly current: string | number;
 	readonly textOf: (value: string | number) => string;
 	readonly parse: (text: string) => ParsedField;
 	readonly placeholder: string;
 	readonly inputMode?: "numeric" | "decimal";
+	readonly step?: number;
+	readonly min?: number;
+	readonly max?: number;
 	readonly showSuggestions?: boolean;
 	readonly data: Readonly<Record<`data-${string}`, string>>;
 }) {
@@ -430,23 +432,28 @@ function TerminalFieldRow({
 		const blur = () => {
 			void save();
 		};
+		const keydown = (event: KeyboardEvent) => {
+			if (step === undefined || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+			const typed = latest.current.text.trim();
+			const value = Number(typed === "" ? latest.current.current : typed);
+			if (!Number.isFinite(value)) return;
+			const next = Math.round((value + (event.key === "ArrowUp" ? step : -step)) * 100) / 100;
+			if ((min !== undefined && next < min) || (max !== undefined && next > max)) return;
+			event.preventDefault();
+			setError(undefined);
+			setText(textOf(next));
+		};
 		input.addEventListener("blur", blur);
-		return () => input.removeEventListener("blur", blur);
-	}, [inputMode, listId, save, showSuggestions]);
-	const descriptionNode =
-		error === undefined ? (
-			description
-		) : (
-			<>
-				{description}
-				<br />
-				<ErrorLine text={error} />
-			</>
-		);
+		input.addEventListener("keydown", keydown);
+		return () => {
+			input.removeEventListener("blur", blur);
+			input.removeEventListener("keydown", keydown);
+		};
+	}, [inputMode, listId, max, min, save, showSuggestions, step, textOf]);
 	return (
 		<InputRow
 			data={data}
-			description={descriptionNode}
+			description={error === undefined ? undefined : <ErrorLine text={error} />}
 			end={
 				showSuggestions ? (
 					<datalist data-terminal-font-suggestions="" id={listId}>
@@ -482,91 +489,82 @@ function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof Terminal
 	if (font === undefined || fontSize === undefined || lineHeight === undefined || cellWidth === undefined) return null;
 	if (edit === undefined) {
 		return (
-			<>
-				<RowList data={{ "data-terminal-settings": "" }}>
-					<ValueRow
-						data={{ "data-terminal-font": "" }}
-						description={t("fontDescription")}
-						label={t("fontLabel")}
-						value={font === "" ? t("fontPlaceholder") : font}
-					/>
-					<ValueRow
-						data={{ "data-terminal-font-size": "" }}
-						description={t("fontSizeDescription")}
-						label={t("fontSizeLabel")}
-						value={String(fontSize)}
-					/>
-					<ValueRow
-						data={{ "data-terminal-line-height": "" }}
-						description={t("lineHeightDescription")}
-						label={t("lineHeightLabel")}
-						value={lineHeight > 0 ? String(lineHeight) : t("lineHeightPlaceholder")}
-					/>
-					<ValueRow
-						data={{ "data-terminal-cell-width": "" }}
-						description={t("cellWidthDescription")}
-						label={t("cellWidthLabel")}
-						value={cellWidth > 0 ? String(cellWidth) : t("cellWidthPlaceholder")}
-					/>
-				</RowList>
-				<RowNote>{t("note")}</RowNote>
-			</>
+			<RowList data={{ "data-terminal-settings": "" }}>
+				<ValueRow
+					data={{ "data-terminal-font": "" }}
+					label={t("fontLabel")}
+					value={font === "" ? t("fontPlaceholder") : font}
+				/>
+				<ValueRow data={{ "data-terminal-font-size": "" }} label={t("fontSizeLabel")} value={String(fontSize)} />
+				<ValueRow
+					data={{ "data-terminal-line-height": "" }}
+					label={t("lineHeightLabel")}
+					value={decimalText(lineHeight)}
+				/>
+				<ValueRow
+					data={{ "data-terminal-cell-width": "" }}
+					label={t("cellWidthLabel")}
+					value={decimalText(cellWidth)}
+				/>
+			</RowList>
 		);
 	}
 	return (
-		<>
-			<RowList data={{ "data-terminal-settings": "" }}>
-				<TerminalFieldRow
-					current={font}
-					data={{ "data-terminal-font": "" }}
-					description={t("fontDescription")}
-					field="font"
-					held={held}
-					label={t("fontLabel")}
-					parse={parseFont}
-					placeholder={t("fontPlaceholder")}
-					showSuggestions
-					textOf={textAsIs}
-				/>
-				<TerminalFieldRow
-					current={fontSize}
-					data={{ "data-terminal-font-size": "" }}
-					description={t("fontSizeDescription")}
-					field="fontSize"
-					held={held}
-					inputMode="numeric"
-					label={t("fontSizeLabel")}
-					parse={parseFontSize}
-					placeholder={t("fontSizePlaceholder")}
-					textOf={textAsIs}
-				/>
-				<TerminalFieldRow
-					current={lineHeight}
-					data={{ "data-terminal-line-height": "" }}
-					description={t("lineHeightDescription")}
-					field="lineHeight"
-					held={held}
-					inputMode="decimal"
-					label={t("lineHeightLabel")}
-					parse={parseLineHeight}
-					placeholder={t("lineHeightPlaceholder")}
-					textOf={optionalNumberText}
-				/>
-				<TerminalFieldRow
-					current={cellWidth}
-					data={{ "data-terminal-cell-width": "" }}
-					description={t("cellWidthDescription")}
-					field="cellWidth"
-					held={held}
-					inputMode="decimal"
-					label={t("cellWidthLabel")}
-					parse={parseCellWidth}
-					placeholder={t("cellWidthPlaceholder")}
-					textOf={optionalNumberText}
-				/>
-			</RowList>
-			<RowNote>{t("note")}</RowNote>
-		</>
+		<RowList data={{ "data-terminal-settings": "" }}>
+			<TerminalFieldRow
+				current={font}
+				data={{ "data-terminal-font": "" }}
+				field="font"
+				held={held}
+				label={t("fontLabel")}
+				parse={parseFont}
+				placeholder={t("fontPlaceholder")}
+				showSuggestions
+				textOf={textAsIs}
+			/>
+			<TerminalFieldRow
+				current={fontSize}
+				data={{ "data-terminal-font-size": "" }}
+				field="fontSize"
+				held={held}
+				inputMode="numeric"
+				label={t("fontSizeLabel")}
+				max={128}
+				min={8}
+				parse={parseFontSize}
+				placeholder={t("fontSizePlaceholder")}
+				step={1}
+				textOf={textAsIs}
+			/>
+			<TerminalFieldRow
+				current={lineHeight}
+				data={{ "data-terminal-line-height": "" }}
+				field="lineHeight"
+				held={held}
+				inputMode="decimal"
+				label={t("lineHeightLabel")}
+				max={10}
+				min={0.1}
+				parse={parseLineHeight}
+				placeholder={t("lineHeightPlaceholder")}
+				step={0.1}
+				textOf={decimalText}
+			/>
+			<TerminalFieldRow
+				current={cellWidth}
+				data={{ "data-terminal-cell-width": "" }}
+				field="cellWidth"
+				held={held}
+				inputMode="decimal"
+				label={t("cellWidthLabel")}
+				max={10}
+				min={0.1}
+				parse={parseCellWidth}
+				placeholder={t("cellWidthPlaceholder")}
+				step={0.1}
+				textOf={decimalText}
+			/>
+		</RowList>
 	);
 }
 

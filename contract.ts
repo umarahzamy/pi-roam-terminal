@@ -23,14 +23,20 @@ export const FontFamily = str({ max: 200 });
 /** A font size in pixels; the default is 14. */
 export const FontSize = int({ min: 8, max: 128 });
 
-/** A line height multiplier of the font size; 0 means Pi's default. */
+/** A line height multiplier of the font size. */
 export const LineHeight = num({ min: 0, max: 10 });
 
-/** A cell width multiplier of the font size; 0 means the font's own width. */
+/** A cell width multiplier of the font size. */
 export const CellWidth = num({ min: 0, max: 10 });
 
 /** The default font size in pixels: Pi's code font size. */
 export const DEFAULT_FONT_SIZE = 14;
+
+/** The default line height multiplier (Windows Terminal's typical default). */
+export const DEFAULT_LINE_HEIGHT = 1.2;
+
+/** The default cell width multiplier (Windows Terminal's typical default). */
+export const DEFAULT_CELL_WIDTH = 0.6;
 
 // Version 1: only the font family. Kept exact so the stored thing and values migrate to version 2.
 const TerminalValuesV1 = obj({
@@ -91,8 +97,13 @@ export const TerminalInput = obj({
 	cellWidth: opt(num()),
 });
 
-/** The kind's first values: Pi's default terminal appearance. */
-export const FIRST_TERMINAL: TerminalValues = { font: "", fontSize: DEFAULT_FONT_SIZE, lineHeight: 0, cellWidth: 0 };
+/** The kind's first values: JetBrains Mono Nerd Font suggested, 14px, line height 1.2 and cell width 0.6. */
+export const FIRST_TERMINAL: TerminalValues = {
+	font: "",
+	fontSize: DEFAULT_FONT_SIZE,
+	lineHeight: DEFAULT_LINE_HEIGHT,
+	cellWidth: DEFAULT_CELL_WIDTH,
+};
 
 /** The global terminal settings, version 2: font family, size, line height and cell width. Seeded once in Pi. */
 export const TerminalKind = TerminalKindV1.evolve(

@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.4.0]
+
+### Changed
+
+- Terminal line height now defaults to 1.2 and cell width to 0.6, the typical Windows Terminal defaults; existing
+  unset values migrate to these defaults.
+- Line height and cell width step by 0.1 with the arrow keys and take up to two decimal places.
+- The Terminal Settings face shows only the field labels and values; the explanatory text under each field and the
+  note beneath the list are removed.
+
 ## [0.3.0]
 
 ### Added

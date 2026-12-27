@@ -8,8 +8,10 @@ Small improvements for Pi Roam's built-in terminal (`pi.terminals`) without repl
     separated by ASCII commas. Empty means Pi's default. The chosen families are always followed by Pi's default
     code-font stack, so missing fonts or glyphs fall back to the built-in font.
   - **Font size** — pixels; defaults to 14.
-  - **Line height** — a multiple of the font size; empty uses Pi's default line height.
-  - **Cell width** — a multiple of the font size; empty uses the font's own cell width.
+  - **Line height** — a multiple of the font size; defaults to 1.2. Arrow Up/Down step by 0.1; up to two decimal
+    places.
+  - **Cell width** — a multiple of the font size; defaults to 0.6. Arrow Up/Down step by 0.1; up to two decimal
+    places.
 
   Values save on Enter, blur or a typing pause. Open terminals re-measure their cell size when the appearance
   changes.
