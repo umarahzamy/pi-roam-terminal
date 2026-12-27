@@ -24,6 +24,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DEFAULT_FONT_SIZE, TerminalKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
+	DEFAULT_FONT_FAMILY,
 	FONT_SUGGESTIONS,
 	isCtrlBracket,
 	TERMINAL_INPUT,
@@ -73,10 +74,9 @@ function lookSheetText(look: TerminalLook, letterSpacing: number | null = null):
 	const family = terminalFontFamily(look.font);
 	const declarations: string[] = [];
 	const probeDeclarations: string[] = [];
-	if (family !== "") {
-		declarations.push(`font-family: ${family};`);
-		probeDeclarations.push(`font-family: ${family};`);
-	}
+	if (family !== "") declarations.push(`font-family: ${family};`);
+	// With no selected families the screen keeps Pi's code font; the probe must use it too to measure naturally.
+	probeDeclarations.push(`font-family: ${family === "" ? DEFAULT_FONT_FAMILY : family};`);
 	if (look.fontSize > 0) {
 		declarations.push(`font-size: ${look.fontSize}px;`);
 		probeDeclarations.push(`font-size: ${look.fontSize}px;`);
