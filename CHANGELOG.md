@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.5.0]
+
+### Changed
+
+- Terminal Settings **Font family** is now a dropdown offering Pi default (Niphra Mono), JetBrainsMono Nerd Font and
+  JetBrainsMono Nerd Font Mono instead of a free-text field. Existing custom values stay available as an option.
+
 ## [0.4.0]
 
 ### Changed

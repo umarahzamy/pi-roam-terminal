@@ -4,17 +4,17 @@ Small improvements for Pi Roam's built-in terminal (`pi.terminals`) without repl
 
 - **Terminal appearance** — under **Settings → Things → Terminal** (its own Settings face, like Compaction policy),
   not in Your preferences:
-  - **Font family** — a free-text combobox with **JetBrainsMono Nerd Font** suggested. Multiple fonts can be
-    separated by ASCII commas. Empty means Pi's default. The chosen families are always followed by Pi's default
-    code-font stack, so missing fonts or glyphs fall back to the built-in font.
+  - **Font family** — a dropdown offering **Pi default (Niphra Mono)**, **JetBrainsMono Nerd Font** and
+    **JetBrainsMono Nerd Font Mono** (an existing custom value stays selectable). The chosen family is always followed
+    by Pi's default code-font stack, so missing fonts or glyphs fall back to the built-in font.
   - **Font size** — pixels; defaults to 14.
   - **Line height** — a multiple of the font size; defaults to 1.2. Arrow Up/Down step by 0.1; up to two decimal
     places.
   - **Cell width** — a multiple of the font size; defaults to 0.6. Arrow Up/Down step by 0.1; up to two decimal
     places.
 
-  Values save on Enter, blur or a typing pause. Open terminals re-measure their cell size when the appearance
-  changes.
+  Font family saves when picked; the other values save on Enter, blur or a typing pause. Open terminals re-measure
+  their cell size when the appearance changes.
 - **Ctrl+[ → Escape** — in a focused terminal input, Ctrl+[ sends an Escape key through Pi's terminal encoder. In
   legacy mode that is `0x1b`; when a program enables the Kitty keyboard protocol it becomes that mode's Escape encoding
   (`CSI 27u`) instead of Ghostty's distinct `CSI 91;5u` Ctrl+[ sequence.

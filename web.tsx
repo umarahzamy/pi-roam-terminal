@@ -6,6 +6,7 @@ import { defineFacet, idOf, PI_WORKSPACE, Translations } from "@earendil-works/p
 import {
 	ErrorLine,
 	InputRow,
+	PickRow,
 	plugin,
 	RowList,
 	TerminalIcon,
@@ -19,12 +20,11 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts, type SideCommandsProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_CELL_WIDTH, DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, TerminalKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	DEFAULT_FONT_FAMILY,
-	FONT_SUGGESTIONS,
 	isCtrlBracket,
 	TERMINAL_INPUT,
 	TERMINAL_PANE,
@@ -311,7 +311,7 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 }
 
 /** A terminal settings value, by field. */
-type TerminalField = "font" | "fontSize" | "lineHeight" | "cellWidth";
+type TerminalField = "fontSize" | "lineHeight" | "cellWidth";
 /** The held terminal settings thing on a Settings face. */
 type HeldTerminal = ThingSettingsProps<typeof TerminalKind>["held"];
 /** The fields a settings change may hand over. */
@@ -320,8 +320,6 @@ type TerminalChangeFields = { font?: string; fontSize?: number; lineHeight?: num
 type ParsedField =
 	| { readonly ok: true; readonly value: string | number }
 	| { readonly ok: false; readonly error: string };
-
-const parseFont = (text: string): ParsedField => ({ ok: true, value: text.trim() });
 
 const parseFontSize = (text: string): ParsedField => {
 	const trimmed = text.trim();
@@ -364,7 +362,6 @@ function TerminalFieldRow({
 	step,
 	min,
 	max,
-	showSuggestions = false,
 	data,
 }: {
 	readonly field: TerminalField;
@@ -378,14 +375,12 @@ function TerminalFieldRow({
 	readonly step?: number;
 	readonly min?: number;
 	readonly max?: number;
-	readonly showSuggestions?: boolean;
 	readonly data: Readonly<Record<`data-${string}`, string>>;
 }) {
 	const shown = textOf(current);
 	const [text, setText] = useState(shown);
 	const [error, setError] = useState<string>();
 	const action = useAction(held);
-	const listId = useId();
 	const labelRef = useRef<HTMLSpanElement>(null);
 	const latest = useRef({ text, current });
 	latest.current = { text, current };
@@ -427,7 +422,6 @@ function TerminalFieldRow({
 	useEffect(() => {
 		const input = labelRef.current?.closest("li")?.querySelector("input");
 		if (input === null || input === undefined) return;
-		if (showSuggestions) input.setAttribute("list", listId);
 		if (inputMode !== undefined) input.setAttribute("inputmode", inputMode);
 		const blur = () => {
 			void save();
@@ -449,20 +443,11 @@ function TerminalFieldRow({
 			input.removeEventListener("blur", blur);
 			input.removeEventListener("keydown", keydown);
 		};
-	}, [inputMode, listId, max, min, save, showSuggestions, step, textOf]);
+	}, [inputMode, max, min, save, step, textOf]);
 	return (
 		<InputRow
 			data={data}
 			description={error === undefined ? undefined : <ErrorLine text={error} />}
-			end={
-				showSuggestions ? (
-					<datalist data-terminal-font-suggestions="" id={listId}>
-						{FONT_SUGGESTIONS.map((family) => (
-							<option key={family} value={family} />
-						))}
-					</datalist>
-				) : undefined
-			}
 			label={
 				<span ref={labelRef} data-terminal-field-label="">
 					{label}
@@ -486,14 +471,21 @@ function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof Terminal
 	const lineHeight = useWatch(held.can.read?.lineHeight);
 	const cellWidth = useWatch(held.can.read?.cellWidth);
 	const edit = readOnly ? undefined : held.can.edit;
+	const fontAction = useAction(held);
 	if (font === undefined || fontSize === undefined || lineHeight === undefined || cellWidth === undefined) return null;
+	const fontOptions: { readonly value: string; readonly label: string }[] = [
+		{ value: "", label: t("fontDefault") },
+		{ value: "JetBrainsMono Nerd Font", label: "JetBrainsMono Nerd Font" },
+		{ value: "JetBrainsMono Nerd Font Mono", label: "JetBrainsMono Nerd Font Mono" },
+	];
+	if (!fontOptions.some((option) => option.value === font)) fontOptions.push({ value: font, label: font });
 	if (edit === undefined) {
 		return (
 			<RowList data={{ "data-terminal-settings": "" }}>
 				<ValueRow
 					data={{ "data-terminal-font": "" }}
 					label={t("fontLabel")}
-					value={font === "" ? t("fontPlaceholder") : font}
+					value={font === "" ? t("fontDefault") : font}
 				/>
 				<ValueRow data={{ "data-terminal-font-size": "" }} label={t("fontSizeLabel")} value={String(fontSize)} />
 				<ValueRow
@@ -511,16 +503,17 @@ function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof Terminal
 	}
 	return (
 		<RowList data={{ "data-terminal-settings": "" }}>
-			<TerminalFieldRow
-				current={font}
+			<PickRow
 				data={{ "data-terminal-font": "" }}
-				field="font"
-				held={held}
+				description={fontAction.error === undefined ? undefined : <ErrorLine text={fontAction.error} />}
 				label={t("fontLabel")}
-				parse={parseFont}
-				placeholder={t("fontPlaceholder")}
-				showSuggestions
-				textOf={textAsIs}
+				onPick={(next) => {
+					void fontAction.overlap(async (ctx) => {
+						await edit.configure({ font: next }, ctx);
+					});
+				}}
+				options={fontOptions}
+				value={font}
 			/>
 			<TerminalFieldRow
 				current={fontSize}

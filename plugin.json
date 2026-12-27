@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "umarahzamy.terminal",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"title": "Terminal enhancements",
 	"description": "Global terminal font family, size, line height and cell width in its own Terminal Settings face, Ctrl+[ as Escape, and focusing the terminal when its pane becomes active.",
 	"requires": ["pi.coding", "pi.layout", "pi.terminals", "pi.transcript"]

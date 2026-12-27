@@ -8,8 +8,6 @@ export const TERMINAL_INPUT = "[data-terminal-input]";
 export const TERMINAL_PANE = "side:pi.terminals.pane";
 /** The pane id as a CSS attribute value. */
 export const TERMINAL_PANE_SELECTOR = `[data-pane="${TERMINAL_PANE}"]`;
-/** Font families offered next to the free-text field. */
-export const FONT_SUGGESTIONS = ["JetBrainsMono Nerd Font"] as const;
 /** Pi's own code font stack, always the fallback after any selected families. */
 export const DEFAULT_FONT_FAMILY = "var(--semantic-typography-code-secondary-font-family)";
 
