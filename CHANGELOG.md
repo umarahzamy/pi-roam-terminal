@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.0]
+
+### Changed
+
+- Terminal font moved from Your preferences to its own **Terminal** Settings face under Settings → Things, like
+  Compaction policy.
+- Terminal font styling and cell re-measurement now use adopted stylesheets instead of a style element and inline
+  style attribute, so Pi's Content-Security-Policy no longer blocks them.
+
+### Fixed
+
+- Switching to the Terminals pane by keyboard (next/previous tab), or choosing a terminal in the terminal list, now
+  focuses the terminal input as clicking the Terminals tab does.
+- The font setting now takes effect in the terminal and re-measures the cell size.
+
 ## [0.1.0]
 
 ### Added

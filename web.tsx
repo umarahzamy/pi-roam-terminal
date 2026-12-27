@@ -1,14 +1,27 @@
-// Terminal enhancements on the page: a terminal font preference with Pi's code font as the fallback, focusing the
-// terminal input when its tab is chosen, and Ctrl+[ sending Escape to the focused terminal.
+// Terminal enhancements on the page: the Terminal Settings face (a free-text terminal font with Pi's code font as the
+// fallback), focusing the terminal input when its pane is chosen, and Ctrl+[ sending Escape to the focused terminal.
 
-import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, InputRow, plugin, TerminalIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type PreferenceControlProps, preferenceView, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import { defineFacet, idOf, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	ErrorLine,
+	InputRow,
+	plugin,
+	RowList,
+	RowNote,
+	TerminalIcon,
+	type ThingSettingsProps,
+	thingPage,
+	useAction,
+	useMessages,
+	useThing,
+	useThings,
+	useWatch,
+	ValueRow,
+} from "@earendil-works/pi-roam/v1/web";
 import { SessionParts, type SideCommandsProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { TerminalKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { TerminalFont } from "./preferences.ts";
 import {
 	FONT_SUGGESTIONS,
 	isCtrlBracket,
@@ -21,27 +34,45 @@ import {
 const terminalWeb = plugin("umarahzamy.terminal");
 const TweaksPart = terminalWeb.sidePart<undefined>("tweaks");
 
-/** The style element holding the chosen terminal font rule. Its rule falls back to Pi's code font stack. */
-const FONT_STYLE_ATTR = "data-umarahzamy-terminal-font";
+/** The CSS attribute of the temporary re-measure rule (an inline style would violate Pi's CSP). */
+const NUDGE_ATTR = "data-umarahzamy-terminal-remargin";
+
+/** The adopted stylesheet holding the selected terminal font rule. */
+let fontSheet: CSSStyleSheet | undefined;
+/** The adopted stylesheet holding the temporary re-measure rule. */
+let nudgeSheet: CSSStyleSheet | undefined;
 /** How many session views are applying the font style; only the last one leaving removes it. */
 let fontViews = 0;
 
-/** The font rule for the document: empty removes the style, so the built-in terminal font applies again. */
+/** Adds `sheet` to the document's adopted stylesheets once. */
+function adopt(sheet: CSSStyleSheet): void {
+	if (document.adoptedStyleSheets.includes(sheet)) return;
+	document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+}
+
+/** Takes `sheet` out of the document's adopted stylesheets. */
+function unadopt(sheet: CSSStyleSheet | undefined): void {
+	if (sheet === undefined) return;
+	if (!document.adoptedStyleSheets.includes(sheet)) return;
+	document.adoptedStyleSheets = document.adoptedStyleSheets.filter((kept) => kept !== sheet);
+}
+
+/** The font rule for the document: empty removes the adopted sheet, so the built-in terminal font applies again. */
 function setDocumentFontStyle(family: string): void {
-	const existing = document.head.querySelector<HTMLStyleElement>(`style[${FONT_STYLE_ATTR}]`);
+	// The first release wrote a style element; remove one left by a hot update.
+	document.head.querySelector("style[data-umarahzamy-terminal-font]")?.remove();
 	const css = terminalFontFamily(family);
 	if (css === "") {
-		existing?.remove();
+		unadopt(fontSheet);
 		return;
 	}
-	const style = existing ?? document.createElement("style");
-	style.setAttribute(FONT_STYLE_ATTR, family.trim());
-	style.textContent = `:root [data-terminal-screen] { font-family: ${css}; }`;
-	if (existing === null) document.head.append(style);
+	fontSheet ??= new CSSStyleSheet();
+	fontSheet.replaceSync(`:root [data-terminal-screen] { font-family: ${css}; }`);
+	adopt(fontSheet);
 }
 
 /** The session frame of `session` in this document. */
-function frameOf(session: SessionId): HTMLElement | null {
+function frameOf(session: string): HTMLElement | null {
 	for (const frame of document.querySelectorAll<HTMLElement>("[data-coding-session]")) {
 		if (frame.dataset.codingSession === session) return frame;
 	}
@@ -59,6 +90,11 @@ function terminalInput(frame: HTMLElement | null): HTMLTextAreaElement | null {
 	return null;
 }
 
+/** The visible, writable terminal input of `session` in this document. */
+function terminalInputOf(session: string): HTMLTextAreaElement | null {
+	return terminalInput(frameOf(session));
+}
+
 /** The session of `element`, from its frame's data attribute. */
 function sessionOf(element: Element): string | undefined {
 	return element.closest<HTMLElement>("[data-coding-session]")?.dataset.codingSession;
@@ -66,20 +102,22 @@ function sessionOf(element: Element): string | undefined {
 
 /**
  * Re-measures a shown terminal's font through its own ResizeObserver: the content box is narrowed by a sub-cell pixel
- * for one frame (which measures the cell again), then restored. Hidden terminals measure when their box appears.
+ * for one frame (which measures the cell again), then restored. An adopted stylesheet rule does the narrowing because
+ * Pi's Content-Security-Policy refuses inline style attributes. Hidden terminals measure when their box appears.
  */
 function nudgeRemeasure(screen: HTMLElement): void {
 	if (screen.clientWidth === 0 || screen.clientHeight === 0) return;
-	if (screen.dataset.umarahzamyNudged !== undefined) return;
-	screen.dataset.umarahzamyNudged = "";
-	const before = screen.style.getPropertyValue("inline-size");
-	const priority = screen.style.getPropertyPriority("inline-size");
-	screen.style.setProperty("inline-size", "calc(100% - 1px)");
+	if (screen.hasAttribute(NUDGE_ATTR)) return;
+	nudgeSheet ??= new CSSStyleSheet();
+	if (nudgeSheet.cssRules.length === 0) {
+		nudgeSheet.replaceSync(`[${NUDGE_ATTR}] { inline-size: calc(100% - 1px) !important; }`);
+	}
+	adopt(nudgeSheet);
+	screen.setAttribute(NUDGE_ATTR, "");
 	requestAnimationFrame(() => {
 		requestAnimationFrame(() => {
-			if (before === "") screen.style.removeProperty("inline-size");
-			else screen.style.setProperty("inline-size", before, priority);
-			delete screen.dataset.umarahzamyNudged;
+			screen.removeAttribute(NUDGE_ATTR);
+			if (document.querySelector(`[${NUDGE_ATTR}]`) === null) unadopt(nudgeSheet);
 		});
 	});
 }
@@ -92,13 +130,32 @@ function applyTerminalFont(family: string, remeasure: boolean): void {
 	}
 }
 
-/** Mounted with the session view's commands: applies the font preference and adds the input key/tab behaviors. */
+/** Schedules focusing the session's visible terminal input, retrying for a few frames while the pane mounts. */
+function focusTerminalSoon(session: string): void {
+	const focusWhenReady = (attempt: number) => {
+		const input = terminalInputOf(session);
+		if (input !== null) {
+			input.focus({ preventScroll: true });
+			return;
+		}
+		if (attempt < 4) requestAnimationFrame(() => focusWhenReady(attempt + 1));
+	};
+	window.setTimeout(() => focusWhenReady(0), 0);
+}
+
+/** Mounted with the session view's commands: applies the terminal font and adds input focus/key behaviors. */
 function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
-	const [font] = usePreference(TerminalFont);
+	const listed = useThings(PI_WORKSPACE, { kind: TerminalKind, from: "here" });
+	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
+	const hold = useThing(TerminalKind, PI_WORKSPACE, row === undefined ? undefined : idOf(TerminalKind, row), [
+		"font",
+	] as const);
+	const font = hold.kind === "ready" ? hold.held.data.font : undefined;
 	const appliedFont = useRef<string | undefined>(undefined);
-	// Apply on mount and whenever the preference changes. The style is enough for newly mounted terminals; shown ones
-	// need their cell size measured again only when the font actually changed (or a saved font is picked up at mount).
+	// Apply on load and whenever the thing's font changes. The stylesheet is enough for newly mounted terminals;
+	// shown ones need their cell size measured again only when the font actually changed (or a saved font arrives).
 	useEffect(() => {
+		if (font === undefined) return;
 		const previous = appliedFont.current;
 		appliedFont.current = font;
 		const remeasure = previous === undefined ? font !== "" : previous !== font;
@@ -108,7 +165,7 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 		fontViews += 1;
 		return () => {
 			fontViews -= 1;
-			if (fontViews === 0) document.head.querySelector<HTMLStyleElement>(`style[${FONT_STYLE_ATTR}]`)?.remove();
+			if (fontViews === 0) unadopt(fontSheet);
 		};
 	}, []);
 	// Ctrl+[ becomes an Escape key pressed in the terminal's own input, before Pi's terminal listener encodes it.
@@ -134,60 +191,94 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 		window.addEventListener("keydown", keydown, true);
 		return () => window.removeEventListener("keydown", keydown, true);
 	}, [session]);
-	// Choosing the Terminals tab changes the layout's focused pane, but leaves DOM focus on the tab button. Put it in
-	// the terminal's input once the click has done its work, unless the terminal is read-only.
+	// Choosing the Terminals tab (by click or by the next/previous-tab keys), or choosing a terminal in the terminal
+	// list, shows the terminal pane but does not necessarily move DOM focus into its input. Put focus there: after a
+	// qualifying click, and whenever the visible terminal input appears or changes.
 	useEffect(() => {
+		let shown = terminalInputOf(session);
+		let scheduled = 0;
+		const check = () => {
+			scheduled = 0;
+			const input = terminalInputOf(session);
+			if (input !== null && input !== shown) input.focus({ preventScroll: true });
+			shown = input;
+		};
+		const schedule = () => {
+			if (scheduled !== 0) return;
+			scheduled = requestAnimationFrame(check);
+		};
 		const click = (event: MouseEvent) => {
 			if (event.button !== 0) return;
 			const target = event.target instanceof Element ? event.target : null;
 			if (target === null || target.closest("[data-pane-close]") !== null) return;
 			const tab = target.closest<HTMLElement>("[data-pane-tab]");
-			if (tab?.dataset.paneTab !== TERMINAL_PANE) return;
-			if (sessionOf(tab) !== session) return;
-			const focusWhenReady = (attempt: number) => {
-				const input = terminalInput(frameOf(session));
-				if (input !== null) {
-					input.focus({ preventScroll: true });
-					return;
-				}
-				if (attempt < 3) requestAnimationFrame(() => focusWhenReady(attempt + 1));
-			};
-			window.setTimeout(() => focusWhenReady(0), 0);
+			if (tab !== null) {
+				if (tab.dataset.paneTab !== TERMINAL_PANE || sessionOf(tab) !== session) return;
+				focusTerminalSoon(session);
+				return;
+			}
+			const item = target.closest<HTMLElement>("[data-terminals-item]");
+			if (item === null) return;
+			const owner = sessionOf(item);
+			if (owner !== undefined && owner !== session) return;
+			focusTerminalSoon(session);
 		};
 		window.addEventListener("click", click, true);
-		return () => window.removeEventListener("click", click, true);
+		const root = frameOf(session) ?? document.body;
+		const observer = new MutationObserver((records) => {
+			for (const record of records) {
+				const target = record.target instanceof Element ? record.target : record.target.parentElement;
+				// Terminal output and cursor transforms churn constantly; only pane/layout changes matter here.
+				if (target?.closest("[data-terminal]") !== null) continue;
+				schedule();
+				return;
+			}
+		});
+		observer.observe(root, {
+			subtree: true,
+			childList: true,
+			attributes: true,
+			attributeFilter: ["class", "data-focused", "data-pane", "data-pane-body", "hidden", "style"],
+		});
+		return () => {
+			window.removeEventListener("click", click, true);
+			observer.disconnect();
+			if (scheduled !== 0) cancelAnimationFrame(scheduled);
+		};
 	}, [session]);
 	return null;
 }
 
-/** The terminal font preference row: a free-text field with the Nerd Font suggestion, saved on Enter or blur. */
-function TerminalFontPicker({ label, description }: PreferenceControlProps) {
+/** The Terminal Settings face: a free-text font field with Nerd Font suggestions, saved on Enter, blur or a pause. */
+function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof TerminalKind>) {
 	const { t } = useMessages(messages);
-	const [font, setFont] = usePreference(TerminalFont);
-	const [text, setText] = useState(font);
+	const font = useWatch(held.can.read?.font);
+	const edit = readOnly ? undefined : held.can.edit;
+	const [text, setText] = useState(font ?? "");
 	const [error, setError] = useState<string>();
-	const action = useAction();
+	const action = useAction(held);
 	const listId = useId();
 	const labelRef = useRef<HTMLSpanElement>(null);
-	const latest = useRef({ text, font });
-	latest.current = { text, font };
-	const saved = useRef(font);
-	// A preference update (another page, or our own save) replaces the field only if it wasn't edited meanwhile.
+	const latest = useRef({ text, font: font ?? "" });
+	latest.current = { text, font: font ?? "" };
+	const saved = useRef(font ?? "");
+	// A settings update (another page, or our own save) replaces the field only if it wasn't edited meanwhile.
 	useEffect(() => {
-		if (font === saved.current) return;
+		if (font === undefined || font === saved.current) return;
 		const prior = saved.current;
 		saved.current = font;
 		setText((current) => (current.trim() === prior ? font : current));
 	}, [font]);
 	const save = useCallback(async () => {
+		if (edit === undefined) return;
 		const value = latest.current.text.trim();
 		if (value === latest.current.font) return;
 		setError(undefined);
 		const result = await action.overlap(async (ctx) => {
-			await setFont(value, ctx);
+			await edit.configure({ font: value }, ctx);
 		});
 		if (result.kind === "failed") setError(result.error);
-	}, [action, setFont]);
+	}, [action, edit]);
 	// A fallback save while typing pauses; Enter and leaving the field save at once below.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-arm the save timer whenever the typed text changes.
 	useEffect(() => {
@@ -206,39 +297,60 @@ function TerminalFontPicker({ label, description }: PreferenceControlProps) {
 		input.addEventListener("blur", blur);
 		return () => input.removeEventListener("blur", blur);
 	}, [listId, save]);
+	if (font === undefined) return null;
 	const descriptionNode =
 		error === undefined ? (
-			description
+			t("fontDescription")
 		) : (
 			<>
-				{description}
+				{t("fontDescription")}
 				<br />
 				<ErrorLine text={error} />
 			</>
 		);
+	if (edit === undefined) {
+		return (
+			<>
+				<RowList data={{ "data-terminal-settings": "" }}>
+					<ValueRow
+						data={{ "data-terminal-font": "" }}
+						description={t("fontDescription")}
+						label={t("fontLabel")}
+						value={font === "" ? t("fontPlaceholder") : font}
+					/>
+				</RowList>
+				<RowNote>{t("note")}</RowNote>
+			</>
+		);
+	}
 	return (
-		<InputRow
-			data={{ "data-terminal-font": "" }}
-			description={descriptionNode}
-			end={
-				<datalist data-terminal-font-suggestions="" id={listId}>
-					{FONT_SUGGESTIONS.map((family) => (
-						<option key={family} value={family} />
-					))}
-				</datalist>
-			}
-			label={
-				<span ref={labelRef} data-terminal-font-label="">
-					{label}
-				</span>
-			}
-			onChange={setText}
-			onSubmit={() => {
-				void save();
-			}}
-			placeholder={t("fontPlaceholder")}
-			value={text}
-		/>
+		<>
+			<RowList data={{ "data-terminal-settings": "" }}>
+				<InputRow
+					data={{ "data-terminal-font": "" }}
+					description={descriptionNode}
+					end={
+						<datalist data-terminal-font-suggestions="" id={listId}>
+							{FONT_SUGGESTIONS.map((family) => (
+								<option key={family} value={family} />
+							))}
+						</datalist>
+					}
+					label={
+						<span ref={labelRef} data-terminal-font-label="">
+							{t("fontLabel")}
+						</span>
+					}
+					onChange={setText}
+					onSubmit={() => {
+						void save();
+					}}
+					placeholder={t("fontPlaceholder")}
+					value={text}
+				/>
+			</RowList>
+			<RowNote>{t("note")}</RowNote>
+		</>
 	);
 }
 
@@ -253,12 +365,12 @@ export default defineFacet((_host, self) => {
 			commands: TerminalTweaks,
 		}),
 	]);
-	preferenceView(self, {
-		preference: TerminalFont,
-		title: messages.message("fontLabel"),
-		group: messages.message("group"),
-		description: messages.message("fontDescription"),
-		component: TerminalFontPicker,
+	thingPage(self, TerminalKind, {
+		title: messages.message("title"),
+		icon: TerminalIcon,
+		views: [],
+		configuration: true,
+		settings: { component: TerminalSettings },
 	});
 	self.contribute(Translations, messages.translations);
 });

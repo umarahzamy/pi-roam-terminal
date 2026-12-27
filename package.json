@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-terminal",
-	"version": "0.1.0",
-	"description": "A configurable terminal font with Pi's default fallback, Ctrl+[ as Escape, and focusing the terminal when its tab is chosen.",
+	"version": "0.2.0",
+	"description": "Global terminal font in its own Terminal Settings face, Ctrl+[ as Escape, and focusing the terminal when its pane becomes active.",
 	"keywords": [
 		"pi-roam-plugin"
 	],
@@ -27,5 +27,8 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --test --test-timeout=120000 \"test/*.test.ts\""
+	},
+	"exports": {
+		"./contract.ts": "./contract.ts"
 	}
 }

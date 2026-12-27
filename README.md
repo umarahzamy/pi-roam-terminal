@@ -2,18 +2,21 @@
 
 Small improvements for Pi Roam's built-in terminal (`pi.terminals`) without replacing it:
 
-- **Terminal font** — a personal preference under Settings → Your preferences → **Terminal**. It is a free-text
-  combobox with **JetBrainsMono Nerd Font** suggested; empty means Pi's default. The chosen family is always followed
-  by Pi's default code-font stack, so missing fonts or glyphs fall back to the built-in font.
+- **Terminal font** — under **Settings → Things → Terminal** (its own Settings face, like Compaction policy), not in
+  Your preferences. It is a free-text combobox with **JetBrainsMono Nerd Font** suggested; empty means Pi's default.
+  The chosen family is always followed by Pi's default code-font stack, so missing fonts or glyphs fall back to the
+  built-in font. Open terminals re-measure their cell size when it changes.
 - **Ctrl+[ → Escape** — in a focused terminal input, Ctrl+[ sends an Escape key through Pi's terminal encoder. In
   legacy mode that is `0x1b`; when a program enables the Kitty keyboard protocol it becomes that mode's Escape encoding
   (`CSI 27u`) instead of Ghostty's distinct `CSI 91;5u` Ctrl+[ sequence.
-- **Focus on tab switch** — choosing the **Terminals** tab focuses its input once the pane has switched, instead of
-  leaving DOM focus on the tab button.
+- **Focus on tab switch** — choosing the **Terminals** pane, by clicking its tab or using next/previous-tab keys, or
+  choosing a terminal from the terminal list, focuses its input once the pane has switched instead of leaving DOM
+  focus on the tab or list button.
 
 It does not modify `pi.terminals` or `pi.layout`; it works through their DOM attributes (`[data-terminal-screen]`,
-`[data-terminal-input]`, `[data-pane-tab]`, `[data-pane-body]`) and Pi's preference contract. It depends on those
-attributes staying as they are in Pi Roam 1.12.
+`[data-terminal-input]`, `[data-pane-tab]`, `[data-pane-body]`, `[data-terminals-item]`, `[data-terminal]`) and Pi's
+thing/Settings contracts. It depends on those attributes staying as they are in Pi Roam 1.12. The font rule uses an
+adopted stylesheet rather than a style element or inline style so Pi's Content-Security-Policy permits it.
 
 ## Install
 
