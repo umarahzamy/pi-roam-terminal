@@ -3,6 +3,7 @@
 // transaction.
 
 import { readFileSync } from "node:fs";
+import { pluginFile } from "@earendil-works/chord/plugins";
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpResponse, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -85,7 +86,7 @@ const FONT_ASSETS: Readonly<Record<string, { readonly mime: string; readonly fil
 /** The font assets read once when the server loads this plugin, with their public routes. */
 const fontRoutes: Record<string, { readonly public: true; readonly handler: () => Promise<HttpResponse> }> = {};
 for (const [path, { mime, file }] of Object.entries(FONT_ASSETS)) {
-	const bytes = readFileSync(new URL(`./fonts/${file}`, import.meta.url));
+	const bytes = readFileSync(pluginFile(`fonts/${file}`));
 	fontRoutes[`GET ${FONTS_PATH}/${path}`] = {
 		public: true,
 		handler: async () => ({
