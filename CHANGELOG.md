@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.5.1]
+
+### Changed
+
+- Font family labels Pi's default simply **Niphra Mono** instead of "Pi default (Niphra Mono)".
+
 ## [0.5.0]
 
 ### Changed

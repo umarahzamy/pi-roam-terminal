@@ -4,7 +4,7 @@ Small improvements for Pi Roam's built-in terminal (`pi.terminals`) without repl
 
 - **Terminal appearance** — under **Settings → Things → Terminal** (its own Settings face, like Compaction policy),
   not in Your preferences:
-  - **Font family** — a dropdown offering **Pi default (Niphra Mono)**, **JetBrainsMono Nerd Font** and
+  - **Font family** — a dropdown offering **Niphra Mono**, **JetBrainsMono Nerd Font** and
     **JetBrainsMono Nerd Font Mono** (an existing custom value stays selectable). The chosen family is always followed
     by Pi's default code-font stack, so missing fonts or glyphs fall back to the built-in font.
   - **Font size** — pixels; defaults to 14.
