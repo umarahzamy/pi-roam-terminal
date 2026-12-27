@@ -16,7 +16,8 @@ Small improvements for Pi Roam's built-in terminal (`pi.terminals`) without repl
     places.
 
   Font family saves when picked; the other values save on Enter, blur or a typing pause. Open terminals re-measure
-  their cell size when the appearance changes.
+  their cell size when the appearance changes. Non-ASCII glyph cells sit above adjacent selected-row backgrounds,
+  so Nerd Font icons are not clipped.
 - **Ctrl+[ → Escape** — in a focused terminal input, Ctrl+[ sends an Escape key through Pi's terminal encoder. In
   legacy mode that is `0x1b`; when a program enables the Kitty keyboard protocol it becomes that mode's Escape encoding
   (`CSI 27u`) instead of Ghostty's distinct `CSI 91;5u` Ctrl+[ sequence.

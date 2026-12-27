@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.6.1]
+
+### Fixed
+
+- Nerd Font icons in a non-ASCII terminal cell are no longer clipped when the selected-row background of a later cell or
+  ASCII run paints over their overflow.
+
 ## [0.6.0]
 
 ### Changed

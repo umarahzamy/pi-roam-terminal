@@ -48,6 +48,8 @@ const FONT_SHEET_EVENT = "umarahzamy-terminal-fonts";
 let appearanceSheet: CSSStyleSheet | undefined;
 /** The adopted stylesheet holding the temporary re-measure rule. */
 let nudgeSheet: CSSStyleSheet | undefined;
+/** The adopted stylesheet keeping a glyph cell above the backgrounds of the cells and runs beside it. */
+let cellPaintSheet: CSSStyleSheet | undefined;
 /** How many session views are applying the appearance style; only the last one leaving removes it. */
 let appearanceViews = 0;
 
@@ -68,6 +70,17 @@ function ensureFontStylesheet(): void {
 	link.dataset.umarahzamyTerminalFonts = "";
 	link.addEventListener("load", () => window.dispatchEvent(new Event(FONT_SHEET_EVENT)), { once: true });
 	document.head.append(link);
+}
+
+/** Keeps non-ASCII glyph cells (Nerd Font icons) above the selected-row backgrounds beside them. */
+function ensureCellPaintSheet(): void {
+	cellPaintSheet ??= new CSSStyleSheet();
+	if (cellPaintSheet.cssRules.length === 0) {
+		cellPaintSheet.replaceSync(
+			`:root [data-terminal-screen] [class$="_terminal_cell"] { position: relative; z-index: 1; }`,
+		);
+	}
+	adopt(cellPaintSheet);
 }
 
 /** Adds `sheet` to the document's adopted stylesheets once. */
@@ -255,9 +268,13 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 	}, []);
 	useEffect(() => {
 		appearanceViews += 1;
+		ensureCellPaintSheet();
 		return () => {
 			appearanceViews -= 1;
-			if (appearanceViews === 0) unadopt(appearanceSheet);
+			if (appearanceViews === 0) {
+				unadopt(appearanceSheet);
+				unadopt(cellPaintSheet);
+			}
 		};
 	}, []);
 	// Ctrl+[ becomes an Escape key pressed in the terminal's own input, before Pi's terminal listener encodes it.
