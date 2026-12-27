@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "umarahzamy.terminal",
+	"version": "0.1.0",
+	"title": "Terminal enhancements",
+	"description": "A configurable terminal font with Pi's default fallback, Ctrl+[ as Escape, and focusing the terminal when its tab is chosen.",
+	"requires": ["pi.coding", "pi.layout", "pi.preferences", "pi.terminals", "pi.transcript"]
+}
