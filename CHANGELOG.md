@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.7.0]
+
+### Changed
+
+- The Terminals list starts at the slider's narrowest width on every page load, ignoring a wider saved width. The
+  splitter is kept: dragging it or using its arrow keys resizes the list from that narrow width for the page.
+
 ## [0.6.1]
 
 ### Fixed

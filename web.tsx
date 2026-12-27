@@ -50,8 +50,14 @@ let appearanceSheet: CSSStyleSheet | undefined;
 let nudgeSheet: CSSStyleSheet | undefined;
 /** The adopted stylesheet keeping a glyph cell above the backgrounds of the cells and runs beside it. */
 let cellPaintSheet: CSSStyleSheet | undefined;
+/** The adopted stylesheet starting the terminal list at its narrowest width until its slider is used. */
+let listSheet: CSSStyleSheet | undefined;
 /** How many session views are applying the appearance style; only the last one leaving removes it. */
 let appearanceViews = 0;
+/** How many session views are keeping the terminal list at its narrow default; only the last one leaving removes it. */
+let listViews = 0;
+/** Marks a terminal list whose slider was used on this page, so the built-in resize takes over. */
+const LIST_RESIZABLE = "data-umarahzamy-terminal-list-resizable";
 
 /** What the terminal screens' appearance is set from. */
 type TerminalLook = {
@@ -81,6 +87,17 @@ function ensureCellPaintSheet(): void {
 		);
 	}
 	adopt(cellPaintSheet);
+}
+
+/** Starts the terminal list at the built-in slider's minimum until its slider is used (then its saved width takes over). */
+function ensureNarrowListSheet(): void {
+	listSheet ??= new CSSStyleSheet();
+	if (listSheet.cssRules.length === 0) {
+		listSheet.replaceSync(
+			`:root [data-terminals-list]:not([${LIST_RESIZABLE}]) { inline-size: calc(2 * var(--semantic-dimension-size-x-large)); }`,
+		);
+	}
+	adopt(listSheet);
 }
 
 /** Adds `sheet` to the document's adopted stylesheets once. */
@@ -277,6 +294,36 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 			}
 		};
 	}, []);
+	useEffect(() => {
+		listViews += 1;
+		ensureNarrowListSheet();
+		return () => {
+			listViews -= 1;
+			if (listViews === 0) unadopt(listSheet);
+		};
+	}, []);
+	// The list starts at the slider's minimum on every page load, ignoring a wider saved width. The first drag or arrow
+	// key on the splitter hands its current (narrow) width to the built-in slider, which then resizes as usual.
+	useEffect(() => {
+		const arm = (event: Event) => {
+			if (event instanceof KeyboardEvent && event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+			if (event instanceof PointerEvent && event.button !== 0) return;
+			const target = event.target instanceof Element ? event.target : null;
+			const splitter = target?.closest("[data-terminals-splitter]");
+			if (splitter === null || splitter === undefined || sessionOf(splitter) !== session) return;
+			const list = splitter.nextElementSibling;
+			if (!(list instanceof HTMLElement) || !list.matches("[data-terminals-list]")) return;
+			if (list.hasAttribute(LIST_RESIZABLE)) return;
+			list.style.setProperty("--list-width", `${list.getBoundingClientRect().width}px`);
+			list.setAttribute(LIST_RESIZABLE, "");
+		};
+		window.addEventListener("pointerdown", arm, true);
+		window.addEventListener("keydown", arm, true);
+		return () => {
+			window.removeEventListener("pointerdown", arm, true);
+			window.removeEventListener("keydown", arm, true);
+		};
+	}, [session]);
 	// Ctrl+[ becomes an Escape key pressed in the terminal's own input, before Pi's terminal listener encodes it.
 	useEffect(() => {
 		const keydown = (event: KeyboardEvent) => {

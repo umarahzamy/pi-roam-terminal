@@ -24,6 +24,9 @@ Small improvements for Pi Roam's built-in terminal (`pi.terminals`) without repl
 - **Focus on tab switch** — choosing the **Terminals** pane, by clicking its tab or using next/previous-tab keys, or
   choosing a terminal from the terminal list, focuses its input once the pane has switched instead of leaving DOM
   focus on the tab or list button.
+- **Narrow terminal list by default** — the desktop terminal list starts at its narrowest slider width (two large
+  touch targets) on every page load, even if a wider width was saved. The splitter stays usable: dragging it or using
+  arrow keys resizes the list from the narrow start; hover a row to see its full title.
 
 It does not modify `pi.terminals` or `pi.layout`; it works through their DOM attributes (`[data-terminal-screen]`,
 `[data-terminal-input]`, `[data-pane-tab]`, `[data-pane-body]`, `[data-terminals-item]`, `[data-terminal]`) and Pi's
