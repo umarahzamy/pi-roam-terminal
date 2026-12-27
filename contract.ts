@@ -1,41 +1,52 @@
 // The terminal settings kind: one global settings thing seeded in Pi (no make), read by the terminal enhancements on
 // the page and edited from its Settings face. Data only: every facet imports it.
 
-import { admin, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/pi-roam/v1";
+import {
+	admin,
+	editor,
+	type IdOf,
+	int,
+	method,
+	num,
+	obj,
+	opt,
+	type Static,
+	str,
+	viewer,
+} from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { terminalPlugin } from "./plugin.ts";
 
-/** A selected terminal font family; empty means Pi's default code font. */
+/** A selected terminal font family (a comma-separated list of families); empty means Pi's default code font. */
 export const FontFamily = str({ max: 200 });
 
-/** The terminal settings' values. */
-export const TerminalValues = obj({
+/** A font size in pixels; the default is 14. */
+export const FontSize = int({ min: 8, max: 128 });
+
+/** A line height multiplier of the font size; 0 means Pi's default. */
+export const LineHeight = num({ min: 0, max: 10 });
+
+/** A cell width multiplier of the font size; 0 means the font's own width. */
+export const CellWidth = num({ min: 0, max: 10 });
+
+/** The default font size in pixels: Pi's code font size. */
+export const DEFAULT_FONT_SIZE = 14;
+
+// Version 1: only the font family. Kept exact so the stored thing and values migrate to version 2.
+const TerminalValuesV1 = obj({
 	font: FontFamily,
 });
-
-/** The terminal settings' values (see `TerminalValues`). */
-export type TerminalValues = Static<typeof TerminalValues>;
-
-/** The fields of a change of terminal settings; each field given replaces its own. */
-export const TerminalChange = obj({
+const TerminalChangeV1 = obj({
 	font: opt(FontFamily),
 });
-
-/** What a make hands over: each field left out takes the kind's first state. */
-export const TerminalInput = obj({
+const TerminalInputV1 = obj({
 	font: opt(FontFamily),
 });
-
-/** The kind's first values: Pi's default terminal font. */
-export const FIRST_TERMINAL: TerminalValues = { font: "" };
-
-/** The global terminal settings: seeded once in Pi and edited with Edit. */
-export const TerminalKind = terminalPlugin.thing("settings", {
+const TerminalKindV1 = terminalPlugin.thing("settings", {
 	version: 1,
 	state: { font: str() },
 	methods: {
-		// The font given set in its value's transaction, the rest kept. Answers the values then.
-		configure: method(TerminalChange, TerminalValues),
+		configure: method(TerminalChangeV1, TerminalValuesV1),
 	},
 	ticks: {
 		read: {
@@ -49,9 +60,51 @@ export const TerminalKind = terminalPlugin.thing("settings", {
 			atLeast: { people: editor, agents: admin },
 		},
 	},
-	input: TerminalInput,
+	input: TerminalInputV1,
 	seed: { name: "Terminal", input: {} },
 });
+
+/** The terminal settings' values. */
+export const TerminalValues = obj({
+	font: FontFamily,
+	fontSize: int(),
+	lineHeight: num(),
+	cellWidth: num(),
+});
+
+/** The terminal settings' values (see `TerminalValues`). */
+export type TerminalValues = Static<typeof TerminalValues>;
+
+/** The fields of a change of terminal settings; each field given replaces its own. */
+export const TerminalChange = obj({
+	font: opt(FontFamily),
+	fontSize: opt(FontSize),
+	lineHeight: opt(LineHeight),
+	cellWidth: opt(CellWidth),
+});
+
+/** What a make hands over: each field left out takes the kind's first state. */
+export const TerminalInput = obj({
+	font: opt(FontFamily),
+	fontSize: opt(int()),
+	lineHeight: opt(num()),
+	cellWidth: opt(num()),
+});
+
+/** The kind's first values: Pi's default terminal appearance. */
+export const FIRST_TERMINAL: TerminalValues = { font: "", fontSize: DEFAULT_FONT_SIZE, lineHeight: 0, cellWidth: 0 };
+
+/** The global terminal settings, version 2: font family, size, line height and cell width. Seeded once in Pi. */
+export const TerminalKind = TerminalKindV1.evolve(
+	(e) =>
+		e
+			.addState("fontSize", int())
+			.addState("lineHeight", num())
+			.addState("cellWidth", num())
+			.method("configure", TerminalChange, TerminalValues)
+			.changeTick("read", { gives: ["font", "fontSize", "lineHeight", "cellWidth"] }),
+	{ input: TerminalInput },
+);
 
 /** A terminal settings thing's id. */
 export type TerminalId = IdOf<typeof TerminalKind>;

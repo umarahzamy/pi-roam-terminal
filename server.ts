@@ -4,14 +4,18 @@
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { FIRST_TERMINAL, TerminalKind, TerminalValues } from "./contract.ts";
+import { DEFAULT_FONT_SIZE, FIRST_TERMINAL, TerminalKind, TerminalValues } from "./contract.ts";
 import { terminalPlugin } from "./plugin.ts";
 
 /** Each terminal settings thing's values, written by making and changed in the value's transaction. */
 const TerminalSettingsValue = terminalPlugin.thingValue(TerminalKind, "values", {
-	version: 1,
+	version: 2,
 	schema: TerminalValues,
 	empty: FIRST_TERMINAL,
+	migrate: (old) => {
+		const v1 = old as { font: string };
+		return { font: v1.font, fontSize: DEFAULT_FONT_SIZE, lineHeight: 0, cellWidth: 0 };
+	},
 });
 
 export default defineFacet((host) => {
@@ -22,11 +26,22 @@ export default defineFacet((host) => {
 			const stored = value.value;
 			return {
 				font: () => self.derive([stored], ([{ font }]) => font),
+				fontSize: () => self.derive([stored], ([{ fontSize }]) => fontSize),
+				lineHeight: () => self.derive([stored], ([{ lineHeight }]) => lineHeight),
+				cellWidth: () => self.derive([stored], ([{ cellWidth }]) => cellWidth),
 				configure: async (change, ctx) => {
 					let written: TerminalValues = { ...FIRST_TERMINAL };
 					await value.update((now) => {
 						now.font = change.font ?? now.font;
-						written = { font: now.font };
+						now.fontSize = change.fontSize ?? now.fontSize;
+						now.lineHeight = change.lineHeight ?? now.lineHeight;
+						now.cellWidth = change.cellWidth ?? now.cellWidth;
+						written = {
+							font: now.font,
+							fontSize: now.fontSize,
+							lineHeight: now.lineHeight,
+							cellWidth: now.cellWidth,
+						};
 						return now;
 					}, ctx);
 					return written;
@@ -34,7 +49,16 @@ export default defineFacet((host) => {
 			};
 		},
 		making: async ({ thing, input }, ctx) => {
-			await TerminalSettingsValue.start(thing, { font: input.font ?? FIRST_TERMINAL.font }, ctx);
+			await TerminalSettingsValue.start(
+				thing,
+				{
+					font: input.font ?? FIRST_TERMINAL.font,
+					fontSize: input.fontSize ?? FIRST_TERMINAL.fontSize,
+					lineHeight: input.lineHeight ?? FIRST_TERMINAL.lineHeight,
+					cellWidth: input.cellWidth ?? FIRST_TERMINAL.cellWidth,
+				},
+				ctx,
+			);
 		},
 	});
 });

@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-terminal",
-	"version": "0.2.0",
-	"description": "Global terminal font in its own Terminal Settings face, Ctrl+[ as Escape, and focusing the terminal when its pane becomes active.",
+	"version": "0.3.0",
+	"description": "Global terminal font family, size, line height and cell width in its own Terminal Settings face, Ctrl+[ as Escape, and focusing the terminal when its pane becomes active.",
 	"keywords": [
 		"pi-roam-plugin"
 	],

@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.0]
+
+### Added
+
+- Terminal **Font size** field (pixels, default 14).
+- Terminal **Line height** and **Cell width** fields, measured as multiples of the font size; empty uses Pi's
+  default line height and the font's own cell width.
+- Font family now accepts a comma-separated list, like Windows Terminal, with Pi's default code font always the
+  fallback.
+
 ## [0.2.0]
 
 ### Changed

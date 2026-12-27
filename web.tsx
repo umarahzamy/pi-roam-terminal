@@ -1,5 +1,6 @@
-// Terminal enhancements on the page: the Terminal Settings face (a free-text terminal font with Pi's code font as the
-// fallback), focusing the terminal input when its pane is chosen, and Ctrl+[ sending Escape to the focused terminal.
+// Terminal enhancements on the page: the Terminal Settings face (font family, size, line height and cell width, with
+// Pi's code font as the fallback), focusing the terminal input when its pane is chosen, and Ctrl+[ sending Escape to
+// the focused terminal.
 
 import { defineFacet, idOf, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
 import {
@@ -20,7 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts, type SideCommandsProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { TerminalKind } from "./contract.ts";
+import { DEFAULT_FONT_SIZE, TerminalKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	FONT_SUGGESTIONS,
@@ -36,13 +37,23 @@ const TweaksPart = terminalWeb.sidePart<undefined>("tweaks");
 
 /** The CSS attribute of the temporary re-measure rule (an inline style would violate Pi's CSP). */
 const NUDGE_ATTR = "data-umarahzamy-terminal-remargin";
+/** The CSS attribute of the hidden span measuring a font's natural cell width. */
+const PROBE_ATTR = "data-umarahzamy-terminal-probe";
 
-/** The adopted stylesheet holding the selected terminal font rule. */
-let fontSheet: CSSStyleSheet | undefined;
+/** The adopted stylesheet holding the selected terminal appearance rules. */
+let appearanceSheet: CSSStyleSheet | undefined;
 /** The adopted stylesheet holding the temporary re-measure rule. */
 let nudgeSheet: CSSStyleSheet | undefined;
-/** How many session views are applying the font style; only the last one leaving removes it. */
-let fontViews = 0;
+/** How many session views are applying the appearance style; only the last one leaving removes it. */
+let appearanceViews = 0;
+
+/** What the terminal screens' appearance is set from. */
+type TerminalLook = {
+	readonly font: string;
+	readonly fontSize: number;
+	readonly lineHeight: number;
+	readonly cellWidth: number;
+};
 
 /** Adds `sheet` to the document's adopted stylesheets once. */
 function adopt(sheet: CSSStyleSheet): void {
@@ -57,18 +68,57 @@ function unadopt(sheet: CSSStyleSheet | undefined): void {
 	document.adoptedStyleSheets = document.adoptedStyleSheets.filter((kept) => kept !== sheet);
 }
 
-/** The font rule for the document: empty removes the adopted sheet, so the built-in terminal font applies again. */
-function setDocumentFontStyle(family: string): void {
+/** The sheet rules for a terminal look: the screens themselves and the hidden span measuring natural cell width. */
+function lookSheetText(look: TerminalLook, letterSpacing: number | null = null): string {
+	const family = terminalFontFamily(look.font);
+	const declarations: string[] = [];
+	const probeDeclarations: string[] = [];
+	if (family !== "") {
+		declarations.push(`font-family: ${family};`);
+		probeDeclarations.push(`font-family: ${family};`);
+	}
+	if (look.fontSize > 0) {
+		declarations.push(`font-size: ${look.fontSize}px;`);
+		probeDeclarations.push(`font-size: ${look.fontSize}px;`);
+	}
+	if (look.lineHeight > 0) declarations.push(`line-height: ${look.lineHeight};`);
+	if (letterSpacing !== null) declarations.push(`letter-spacing: ${letterSpacing}px;`);
+	const screens = `:root [data-terminal-screen] { ${declarations.join(" ")} }`;
+	const probe = `[${PROBE_ATTR}] { ${probeDeclarations.join(" ")} position: absolute; visibility: hidden; white-space: pre; letter-spacing: normal !important; pointer-events: none; }`;
+	return `${screens}\n${probe}`;
+}
+
+/** The natural width of one cell of the applied font at the applied font size, measured in a hidden span. */
+function naturalCellWidth(): number | undefined {
+	const probe = document.createElement("span");
+	probe.setAttribute(PROBE_ATTR, "");
+	probe.textContent = "W".repeat(100);
+	document.body.append(probe);
+	const width = probe.getBoundingClientRect().width / 100;
+	probe.remove();
+	return width > 0 ? width : undefined;
+}
+
+/** The appearance rules for the document: everything at Pi's defaults removes the adopted sheet. */
+function setDocumentFontStyle(look: TerminalLook): void {
 	// The first release wrote a style element; remove one left by a hot update.
 	document.head.querySelector("style[data-umarahzamy-terminal-font]")?.remove();
-	const css = terminalFontFamily(family);
-	if (css === "") {
-		unadopt(fontSheet);
+	const isDefault =
+		look.font.trim() === "" && look.fontSize === DEFAULT_FONT_SIZE && look.lineHeight <= 0 && look.cellWidth <= 0;
+	if (isDefault) {
+		unadopt(appearanceSheet);
 		return;
 	}
-	fontSheet ??= new CSSStyleSheet();
-	fontSheet.replaceSync(`:root [data-terminal-screen] { font-family: ${css}; }`);
-	adopt(fontSheet);
+	appearanceSheet ??= new CSSStyleSheet();
+	appearanceSheet.replaceSync(lookSheetText(look));
+	adopt(appearanceSheet);
+	if (look.cellWidth > 0 && look.fontSize > 0) {
+		const natural = naturalCellWidth();
+		if (natural !== undefined) {
+			const letterSpacing = look.cellWidth * look.fontSize - natural;
+			appearanceSheet.replaceSync(lookSheetText(look, letterSpacing));
+		}
+	}
 }
 
 /** The session frame of `session` in this document. */
@@ -122,9 +172,9 @@ function nudgeRemeasure(screen: HTMLElement): void {
 	});
 }
 
-/** Applies a terminal font to every terminal screen already in the document, re-measuring shown ones if asked. */
-function applyTerminalFont(family: string, remeasure: boolean): void {
-	setDocumentFontStyle(family);
+/** Applies a terminal look to every terminal screen in the document, re-measuring shown ones if asked. */
+function applyTerminalLook(look: TerminalLook, remeasure: boolean): void {
+	setDocumentFontStyle(look);
 	if (remeasure) {
 		for (const screen of document.querySelectorAll<HTMLElement>("[data-terminal-screen]")) nudgeRemeasure(screen);
 	}
@@ -143,29 +193,41 @@ function focusTerminalSoon(session: string): void {
 	window.setTimeout(() => focusWhenReady(0), 0);
 }
 
-/** Mounted with the session view's commands: applies the terminal font and adds input focus/key behaviors. */
+/** Mounted with the session view's commands: applies the terminal appearance and adds input focus/key behaviors. */
 function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 	const listed = useThings(PI_WORKSPACE, { kind: TerminalKind, from: "here" });
 	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
 	const hold = useThing(TerminalKind, PI_WORKSPACE, row === undefined ? undefined : idOf(TerminalKind, row), [
 		"font",
+		"fontSize",
+		"lineHeight",
+		"cellWidth",
 	] as const);
-	const font = hold.kind === "ready" ? hold.held.data.font : undefined;
-	const appliedFont = useRef<string | undefined>(undefined);
-	// Apply on load and whenever the thing's font changes. The stylesheet is enough for newly mounted terminals;
-	// shown ones need their cell size measured again only when the font actually changed (or a saved font arrives).
+	const values = hold.kind === "ready" ? hold.held.data : undefined;
+	const font = values?.font;
+	const fontSize = values?.fontSize;
+	const lineHeight = values?.lineHeight;
+	const cellWidth = values?.cellWidth;
+	const appliedLook = useRef<string | undefined>(undefined);
+	// Apply on load and whenever a value changes. The stylesheet is enough for newly mounted terminals; shown ones
+	// need their cell size measured again only when the look actually changed (or a saved look arrives at mount).
 	useEffect(() => {
-		if (font === undefined) return;
-		const previous = appliedFont.current;
-		appliedFont.current = font;
-		const remeasure = previous === undefined ? font !== "" : previous !== font;
-		applyTerminalFont(font, remeasure);
-	}, [font]);
+		if (font === undefined || fontSize === undefined || lineHeight === undefined || cellWidth === undefined) {
+			return;
+		}
+		const look: TerminalLook = { font, fontSize, lineHeight, cellWidth };
+		const key = `${font}\u0000${fontSize}\u0000${lineHeight}\u0000${cellWidth}`;
+		const previous = appliedLook.current;
+		appliedLook.current = key;
+		const customized = font !== "" || fontSize !== DEFAULT_FONT_SIZE || lineHeight !== 0 || cellWidth !== 0;
+		const remeasure = previous === undefined ? customized : previous !== key;
+		applyTerminalLook(look, remeasure);
+	}, [font, fontSize, lineHeight, cellWidth]);
 	useEffect(() => {
-		fontViews += 1;
+		appearanceViews += 1;
 		return () => {
-			fontViews -= 1;
-			if (fontViews === 0) unadopt(fontSheet);
+			appearanceViews -= 1;
+			if (appearanceViews === 0) unadopt(appearanceSheet);
 		};
 	}, []);
 	// Ctrl+[ becomes an Escape key pressed in the terminal's own input, before Pi's terminal listener encodes it.
@@ -249,36 +311,109 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 	return null;
 }
 
-/** The Terminal Settings face: a free-text font field with Nerd Font suggestions, saved on Enter, blur or a pause. */
-function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof TerminalKind>) {
-	const { t } = useMessages(messages);
-	const font = useWatch(held.can.read?.font);
-	const edit = readOnly ? undefined : held.can.edit;
-	const [text, setText] = useState(font ?? "");
+/** A terminal settings value, by field. */
+type TerminalField = "font" | "fontSize" | "lineHeight" | "cellWidth";
+/** The held terminal settings thing on a Settings face. */
+type HeldTerminal = ThingSettingsProps<typeof TerminalKind>["held"];
+/** The fields a settings change may hand over. */
+type TerminalChangeFields = { font?: string; fontSize?: number; lineHeight?: number; cellWidth?: number };
+/** The parse result of one typed settings field. */
+type ParsedField =
+	| { readonly ok: true; readonly value: string | number }
+	| { readonly ok: false; readonly error: string };
+
+const parseFont = (text: string): ParsedField => ({ ok: true, value: text.trim() });
+
+const parseFontSize = (text: string): ParsedField => {
+	const trimmed = text.trim();
+	if (trimmed === "") return { ok: true, value: DEFAULT_FONT_SIZE };
+	const value = Number(trimmed);
+	if (!Number.isFinite(value) || !Number.isInteger(value))
+		return { ok: false, error: "Enter a whole number of pixels." };
+	if (value < 8 || value > 128) return { ok: false, error: "Font size must be between 8 and 128." };
+	return { ok: true, value };
+};
+
+const parseSpacing = (text: string, name: string, allowZero: boolean): ParsedField => {
+	const trimmed = text.trim();
+	if (trimmed === "") return { ok: true, value: 0 };
+	const value = Number(trimmed);
+	if (!Number.isFinite(value)) return { ok: false, error: `Enter a number for ${name}.` };
+	if (value < (allowZero ? 0 : 0.1) || value > 10)
+		return { ok: false, error: `${name} must be between ${allowZero ? 0 : 0.1} and 10.` };
+	return { ok: true, value };
+};
+
+const parseLineHeight = (text: string): ParsedField => parseSpacing(text, "Line height", true);
+const parseCellWidth = (text: string): ParsedField => parseSpacing(text, "Cell width", true);
+
+const textAsIs = (value: string | number): string => String(value);
+const optionalNumberText = (value: string | number): string => {
+	const number = typeof value === "number" ? value : Number(value);
+	return number > 0 ? String(number) : "";
+};
+
+/** One editable field of the Terminal Settings face: saves on Enter, blur or a typing pause. */
+function TerminalFieldRow({
+	field,
+	held,
+	label,
+	description,
+	current,
+	textOf,
+	parse,
+	placeholder,
+	inputMode,
+	showSuggestions = false,
+	data,
+}: {
+	readonly field: TerminalField;
+	readonly held: HeldTerminal;
+	readonly label: string;
+	readonly description: string;
+	readonly current: string | number;
+	readonly textOf: (value: string | number) => string;
+	readonly parse: (text: string) => ParsedField;
+	readonly placeholder: string;
+	readonly inputMode?: "numeric" | "decimal";
+	readonly showSuggestions?: boolean;
+	readonly data: Readonly<Record<`data-${string}`, string>>;
+}) {
+	const shown = textOf(current);
+	const [text, setText] = useState(shown);
 	const [error, setError] = useState<string>();
 	const action = useAction(held);
 	const listId = useId();
 	const labelRef = useRef<HTMLSpanElement>(null);
-	const latest = useRef({ text, font: font ?? "" });
-	latest.current = { text, font: font ?? "" };
-	const saved = useRef(font ?? "");
+	const latest = useRef({ text, current });
+	latest.current = { text, current };
+	const saved = useRef(shown);
 	// A settings update (another page, or our own save) replaces the field only if it wasn't edited meanwhile.
 	useEffect(() => {
-		if (font === undefined || font === saved.current) return;
+		if (shown === saved.current) return;
 		const prior = saved.current;
-		saved.current = font;
-		setText((current) => (current.trim() === prior ? font : current));
-	}, [font]);
+		saved.current = shown;
+		setText((typed) => (typed.trim() === prior.trim() ? shown : typed));
+	}, [shown]);
 	const save = useCallback(async () => {
+		const edit = held.can.edit;
 		if (edit === undefined) return;
-		const value = latest.current.text.trim();
-		if (value === latest.current.font) return;
+		const parsed = parse(latest.current.text);
+		if (!parsed.ok) {
+			setError(parsed.error);
+			return;
+		}
 		setError(undefined);
+		if (parsed.value === latest.current.current) {
+			setText(textOf(latest.current.current));
+			return;
+		}
 		const result = await action.overlap(async (ctx) => {
-			await edit.configure({ font: value }, ctx);
+			const change = { [field]: parsed.value } as TerminalChangeFields;
+			await edit.configure(change, ctx);
 		});
 		if (result.kind === "failed") setError(result.error);
-	}, [action, edit]);
+	}, [action, field, held, parse, textOf]);
 	// A fallback save while typing pauses; Enter and leaving the field save at once below.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-arm the save timer whenever the typed text changes.
 	useEffect(() => {
@@ -290,24 +425,61 @@ function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof Terminal
 	useEffect(() => {
 		const input = labelRef.current?.closest("li")?.querySelector("input");
 		if (input === null || input === undefined) return;
-		input.setAttribute("list", listId);
+		if (showSuggestions) input.setAttribute("list", listId);
+		if (inputMode !== undefined) input.setAttribute("inputmode", inputMode);
 		const blur = () => {
 			void save();
 		};
 		input.addEventListener("blur", blur);
 		return () => input.removeEventListener("blur", blur);
-	}, [listId, save]);
-	if (font === undefined) return null;
+	}, [inputMode, listId, save, showSuggestions]);
 	const descriptionNode =
 		error === undefined ? (
-			t("fontDescription")
+			description
 		) : (
 			<>
-				{t("fontDescription")}
+				{description}
 				<br />
 				<ErrorLine text={error} />
 			</>
 		);
+	return (
+		<InputRow
+			data={data}
+			description={descriptionNode}
+			end={
+				showSuggestions ? (
+					<datalist data-terminal-font-suggestions="" id={listId}>
+						{FONT_SUGGESTIONS.map((family) => (
+							<option key={family} value={family} />
+						))}
+					</datalist>
+				) : undefined
+			}
+			label={
+				<span ref={labelRef} data-terminal-field-label="">
+					{label}
+				</span>
+			}
+			onChange={setText}
+			onSubmit={() => {
+				void save();
+			}}
+			placeholder={placeholder}
+			value={text}
+		/>
+	);
+}
+
+/** The Terminal Settings face: font family, font size, line height and cell width. */
+function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof TerminalKind>) {
+	const { t } = useMessages(messages);
+	const font = useWatch(held.can.read?.font);
+	const fontSize = useWatch(held.can.read?.fontSize);
+	const lineHeight = useWatch(held.can.read?.lineHeight);
+	const cellWidth = useWatch(held.can.read?.cellWidth);
+	const edit = readOnly ? undefined : held.can.edit;
+	if (font === undefined || fontSize === undefined || lineHeight === undefined || cellWidth === undefined) return null;
 	if (edit === undefined) {
 		return (
 			<>
@@ -318,6 +490,24 @@ function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof Terminal
 						label={t("fontLabel")}
 						value={font === "" ? t("fontPlaceholder") : font}
 					/>
+					<ValueRow
+						data={{ "data-terminal-font-size": "" }}
+						description={t("fontSizeDescription")}
+						label={t("fontSizeLabel")}
+						value={String(fontSize)}
+					/>
+					<ValueRow
+						data={{ "data-terminal-line-height": "" }}
+						description={t("lineHeightDescription")}
+						label={t("lineHeightLabel")}
+						value={lineHeight > 0 ? String(lineHeight) : t("lineHeightPlaceholder")}
+					/>
+					<ValueRow
+						data={{ "data-terminal-cell-width": "" }}
+						description={t("cellWidthDescription")}
+						label={t("cellWidthLabel")}
+						value={cellWidth > 0 ? String(cellWidth) : t("cellWidthPlaceholder")}
+					/>
 				</RowList>
 				<RowNote>{t("note")}</RowNote>
 			</>
@@ -326,27 +516,53 @@ function TerminalSettings({ held, readOnly }: ThingSettingsProps<typeof Terminal
 	return (
 		<>
 			<RowList data={{ "data-terminal-settings": "" }}>
-				<InputRow
+				<TerminalFieldRow
+					current={font}
 					data={{ "data-terminal-font": "" }}
-					description={descriptionNode}
-					end={
-						<datalist data-terminal-font-suggestions="" id={listId}>
-							{FONT_SUGGESTIONS.map((family) => (
-								<option key={family} value={family} />
-							))}
-						</datalist>
-					}
-					label={
-						<span ref={labelRef} data-terminal-font-label="">
-							{t("fontLabel")}
-						</span>
-					}
-					onChange={setText}
-					onSubmit={() => {
-						void save();
-					}}
+					description={t("fontDescription")}
+					field="font"
+					held={held}
+					label={t("fontLabel")}
+					parse={parseFont}
 					placeholder={t("fontPlaceholder")}
-					value={text}
+					showSuggestions
+					textOf={textAsIs}
+				/>
+				<TerminalFieldRow
+					current={fontSize}
+					data={{ "data-terminal-font-size": "" }}
+					description={t("fontSizeDescription")}
+					field="fontSize"
+					held={held}
+					inputMode="numeric"
+					label={t("fontSizeLabel")}
+					parse={parseFontSize}
+					placeholder={t("fontSizePlaceholder")}
+					textOf={textAsIs}
+				/>
+				<TerminalFieldRow
+					current={lineHeight}
+					data={{ "data-terminal-line-height": "" }}
+					description={t("lineHeightDescription")}
+					field="lineHeight"
+					held={held}
+					inputMode="decimal"
+					label={t("lineHeightLabel")}
+					parse={parseLineHeight}
+					placeholder={t("lineHeightPlaceholder")}
+					textOf={optionalNumberText}
+				/>
+				<TerminalFieldRow
+					current={cellWidth}
+					data={{ "data-terminal-cell-width": "" }}
+					description={t("cellWidthDescription")}
+					field="cellWidth"
+					held={held}
+					inputMode="decimal"
+					label={t("cellWidthLabel")}
+					parse={parseCellWidth}
+					placeholder={t("cellWidthPlaceholder")}
+					textOf={optionalNumberText}
 				/>
 			</RowList>
 			<RowNote>{t("note")}</RowNote>

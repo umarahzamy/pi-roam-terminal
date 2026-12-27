@@ -17,6 +17,18 @@ test("font family escapes CSS string characters and control characters", () => {
 	);
 });
 
+test("font family takes a comma-separated list, trimming and quoting each family", () => {
+	assert.equal(
+		terminalFontFamily("JetBrainsMono Nerd Font, Niphra Mono"),
+		'"JetBrainsMono Nerd Font", "Niphra Mono", var(--semantic-typography-code-secondary-font-family)',
+	);
+	assert.equal(
+		terminalFontFamily(" \"JetBrainsMono Nerd Font\", , 'Niphra Mono' "),
+		'"JetBrainsMono Nerd Font", "Niphra Mono", var(--semantic-typography-code-secondary-font-family)',
+	);
+	assert.equal(terminalFontFamily(" , "), "");
+});
+
 test("Ctrl+[ is the bracket key with Ctrl alone", () => {
 	const base = { ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, code: "BracketLeft", key: "[" };
 	assert.equal(isCtrlBracket(base), true);
