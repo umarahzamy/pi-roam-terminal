@@ -23,6 +23,8 @@ const TweaksPart = terminalWeb.sidePart<undefined>("tweaks");
 
 /** The style element holding the chosen terminal font rule. Its rule falls back to Pi's code font stack. */
 const FONT_STYLE_ATTR = "data-umarahzamy-terminal-font";
+/** How many session views are applying the font style; only the last one leaving removes it. */
+let fontViews = 0;
 
 /** The font rule for the document: empty removes the style, so the built-in terminal font applies again. */
 function setDocumentFontStyle(family: string): void {
@@ -102,12 +104,13 @@ function TerminalTweaks({ session }: SideCommandsProps<undefined>) {
 		const remeasure = previous === undefined ? font !== "" : previous !== font;
 		applyTerminalFont(font, remeasure);
 	}, [font]);
-	useEffect(
-		() => () => {
-			document.head.querySelector<HTMLStyleElement>(`style[${FONT_STYLE_ATTR}]`)?.remove();
-		},
-		[],
-	);
+	useEffect(() => {
+		fontViews += 1;
+		return () => {
+			fontViews -= 1;
+			if (fontViews === 0) document.head.querySelector<HTMLStyleElement>(`style[${FONT_STYLE_ATTR}]`)?.remove();
+		};
+	}, []);
 	// Ctrl+[ becomes an Escape key pressed in the terminal's own input, before Pi's terminal listener encodes it.
 	useEffect(() => {
 		const keydown = (event: KeyboardEvent) => {
