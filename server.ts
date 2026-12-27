@@ -8,7 +8,7 @@ import { FIRST_TERMINAL, TerminalKind, TerminalValues } from "./contract.ts";
 import { terminalPlugin } from "./plugin.ts";
 
 /** Each terminal settings thing's values, written by making and changed in the value's transaction. */
-const TerminalSettingsValue = terminalPlugin.thingValue(TerminalKind, "settings", {
+const TerminalSettingsValue = terminalPlugin.thingValue(TerminalKind, "values", {
 	version: 1,
 	schema: TerminalValues,
 	empty: FIRST_TERMINAL,
