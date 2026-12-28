@@ -40,3 +40,17 @@ bundled JetBrainsMono Nerd Font files are from Nerd Fonts v3.5.1 and licensed un
 ```sh
 pi-roam plugin install https://github.com/umarahzamy/pi-roam-terminal
 ```
+
+## Develop
+
+Use Node.js 26.15.1 or newer:
+
+```sh
+npm install --ignore-scripts
+npm test
+npm run check
+```
+
+Browser-level behavior (font re-measure, focus transfer, Ctrl+[ encoder modes, narrow list) is verified in a running
+Pi Roam. See [AGENTS.md](AGENTS.md) for repository rules and [docs/contract.md](docs/contract.md) for the storage,
+font-route and DOM/interaction contracts.
